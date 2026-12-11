@@ -1,3 +1,5 @@
+import { APP_VERSION } from '@/helpers/constants';
+
 export function Footer() {
   const CURRENT_YEAR = new Date().getFullYear();
 
@@ -22,16 +24,15 @@ export function Footer() {
               <span className="font-bold text-white">Community Resources Finder</span>
             </div>
             <p className="text-sm text-gray-400">
-              Website for a MVP (with the posibility to expand it) of an application to can
-              translate a voice message into text and can set an implementation plan using
-              comunitary resources of an specific zone to help unhoused people with AI models
-              background.
+              MVP of an app that turns a voice message into text and builds an action plan from the
+              community resources of a specific area, using AI models to help people experiencing
+              homelessness.
             </p>
           </div>
 
           {/* Contact */}
           <div className="text-left">
-            <h4 className="mb-4 font-semibold text-white">Contacto</h4>
+            <h4 className="mb-4 font-semibold text-white">Contact</h4>
             <ul className="space-y-2 text-sm">
               <li>
                 <a href={`mailto:brunocesano20@gmail.com`} className="hover:text-blue-400">
@@ -53,11 +54,11 @@ export function Footer() {
         {/* Bottom */}
         <div className="flex items-center justify-between pt-2 mx-auto text-[10px] text-gray-400">
           <p>
-            &copy; {CURRENT_YEAR} Community Resources Finder. Todos los derechos reservados.
+            &copy; {CURRENT_YEAR} Community Resources Finder. All rights reserved.
             <br />
-            Version 1.0.0
+            Version {APP_VERSION}
           </p>
-          <p> Desarrollado por Bruno Cesano</p>
+          <p> Developed by Bruno Cesano</p>
         </div>
       </div>
     </footer>

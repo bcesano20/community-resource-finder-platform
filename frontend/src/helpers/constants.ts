@@ -8,6 +8,9 @@ export const API_ROUTES = {
   messages: '/api/messages/',
 } as const;
 
+// Injected by Vite from package.json
+export const APP_VERSION = __APP_VERSION__;
+
 export const MAX_FOLLOW_UP_QUESTIONS = 2;
 
 export const SESSION_TOKEN_STORAGE_KEY = 'communityResourceFinder.sessionToken';
@@ -32,3 +35,20 @@ export const PLAN_READY_MESSAGE = "Here's a plan based on what you shared:";
 
 // like /api/messages/ does, so this is the assistant bubble shown alongside it.
 export const FOLLOW_UP_INPUT_PLACEHOLDER = 'Ask a follow-up question…';
+
+// Landing page
+export const LANDING_SECTION_IDS = {
+  howItWorks: 'how-it-works',
+} as const;
+
+const ACCESS_CODE_REQUEST_SUBJECT = 'Access code - Community Resources Finder';
+
+export const LANDING_LINKS = {
+  requestAccessCode: `mailto:brunocesano20@gmail.com?subject=${encodeURIComponent(ACCESS_CODE_REQUEST_SUBJECT)}`,
+  github: 'https://github.com/bcesano20/community-resource-finder-platform',
+} as const;
+
+export const HOW_IT_WORKS_VIDEO = {
+  src: '/how-to-work.mp4',
+  poster: '/how-to-work-thumbnail.jpg',
+} as const;

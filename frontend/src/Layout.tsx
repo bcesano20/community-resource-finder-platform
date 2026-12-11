@@ -5,5 +5,5 @@ interface LayoutProps {
 }
 
 export function Layout({ children }: LayoutProps) {
-  return <div className="mx-auto flex min-h-screen max-w-md flex-col">{children}</div>;
+  return <main className="mx-auto flex min-h-screen flex-col">{children}</main>;
 }
