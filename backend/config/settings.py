@@ -199,7 +199,7 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "Community Resource Finder API",
     "DESCRIPTION": "Backend API for the Community Resource Finder MVP.",
-    "VERSION": "1.0.0",
+    "VERSION": "1.1.0",
 }
 
 
