@@ -1,6 +1,11 @@
 MAX_FOLLOW_UP_QUESTIONS = 2
 MAX_PLAN_STEPS = 3
 
+# Keys of REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"], shared with each view's throttle_scope.
+THROTTLE_SCOPE_QUERIES = "queries"
+THROTTLE_SCOPE_MESSAGES = "messages"
+THROTTLE_SCOPE_DAILY = "daily"
+
 SESSION_TOKEN_SALT = "core.session-token"
 # "Short-lived" per backend/CLAUDE.md — long enough to cover a volunteer's
 # shift of back-to-back conversations, short enough that a leaked token

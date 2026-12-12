@@ -16,6 +16,12 @@ from pathlib import Path
 import dj_database_url
 from dotenv import load_dotenv
 
+from core.helpers.constants import (
+    THROTTLE_SCOPE_DAILY,
+    THROTTLE_SCOPE_MESSAGES,
+    THROTTLE_SCOPE_QUERIES,
+)
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -91,6 +97,23 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {
     "default": dj_database_url.parse(os.environ["DATABASE_URL"]),
+}
+
+
+# Cache
+# https://docs.djangoproject.com/en/6.1/topics/cache/#database-caching
+# Holds the throttle counters. In Postgres rather than in memory so the daily
+# cap survives restarts and is shared by every gunicorn worker. The table is
+# created by core/migrations/0002_create_cache_table.py.
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+        # Above the default of 300, so that a burst of per-IP entries can't
+        # evict the daily counters.
+        "OPTIONS": {"MAX_ENTRIES": 10_000},
+    },
 }
 
 
@@ -194,6 +217,16 @@ REST_FRAMEWORK = {
             "rest_framework.renderers.BrowsableAPIRenderer",
         ]
     ),
+    # Fixed limits for the endpoints that call paid APIs (see core/throttling.py).
+    # queries/messages are per IP; daily is per endpoint, all clients together.
+    "DEFAULT_THROTTLE_RATES": {
+        THROTTLE_SCOPE_QUERIES: "10/min",
+        THROTTLE_SCOPE_MESSAGES: "20/min",
+        THROTTLE_SCOPE_DAILY: "10/day",
+    },
+    # Railway's edge is the one proxy in front of the app: take the client IP
+    # from the last X-Forwarded-For entry, not from whatever the client sent.
+    "NUM_PROXIES": 1,
 }
 
 SPECTACULAR_SETTINGS = {
