@@ -5,13 +5,17 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.authentication import SessionTokenAuthentication
+from core.helpers.constants import THROTTLE_SCOPE_MESSAGES
 from core.serializers import MessageRequestSerializer, MessageResponseSerializer
 from core.services.plan_service import generate_followup_response
+from core.throttling import GlobalDailyThrottle, IPScopedRateThrottle
 
 
 class MessageView(APIView):
     authentication_classes = [SessionTokenAuthentication]
     permission_classes = [IsAuthenticated]
+    throttle_classes = [IPScopedRateThrottle, GlobalDailyThrottle]
+    throttle_scope = THROTTLE_SCOPE_MESSAGES
 
     def post(self, request: Request) -> Response:
         request_serializer = MessageRequestSerializer(data=request.data)
