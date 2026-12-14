@@ -30,6 +30,7 @@ The volunteer opens the app on their phone, records what the person describes ab
 - **No vector DB for the MVP.** A zone's resource list (tens to a couple hundred entries) fits entirely in the model's context. Adding `pgvector` is a future option if volume grows.
 - **Structured model output, not free text.** The action plan is generated as JSON (resource, address, phone, hours, next step) to be rendered as cards in the chat, not as paragraphs.
 - **Access code validated server-side.** This isn't a personal-data privacy mechanism, but a cost-control one: it keeps the paid AI API calls from being left open to anyone.
+- **Rate limits on the paid endpoints.** The access code decides who can call the API; rate limits bound how often. Each client IP has a per-minute limit, and each endpoint has a daily cap shared by all users. The counters are stored in PostgreSQL, so they survive restarts and are shared by all server processes, without adding a service such as Redis.
 - **Transcription and plan generation run on different providers.** The Anthropic API doesn't transcribe audio; the speech-to-text step is handled by the OpenAI API (Whisper / gpt-4o-mini-transcribe), and the reasoning over community resources by the Anthropic API (Claude).
 
 ## Architecture
@@ -43,7 +44,8 @@ Django + DRF backend  (stateless, orchestrates the flow)
    ▼            ▼            ▼
 STT (Whisper)  PostgreSQL   Claude (Anthropic)
                (resources      (text + context
-                by zone)          → plan)
+                by zone,          → plan)
+               rate limits)
                ▲
                │
         Django Admin
@@ -54,12 +56,14 @@ The backend exposes three endpoints to the frontend; calls to OpenAI and Anthrop
  
 ### Endpoints
  
-| Method | Route | Purpose |
-|---|---|---|
-| `POST` | `/api/session/` | Validates the access code and returns a short-lived session token |
-| `POST` | `/api/queries/` | Receives the audio, orchestrates transcription + plan generation, returns both in a single response |
-| `POST` | `/api/messages/` | Receives a follow-up question (text) + conversation history, returns the response |
- 
+| Method | Route | Purpose | Per IP | Daily (all users) |
+|---|---|---|---|---|
+| `POST` | `/api/session/` | Validates the access code and returns a short-lived session token | — | — |
+| `POST` | `/api/queries/` | Receives the audio, orchestrates transcription + plan generation, returns both in a single response | 10/min | 10 |
+| `POST` | `/api/messages/` | Receives a follow-up question (text) + conversation history, returns the response | 20/min | 10 |
+
+A request over either limit gets `429 Too Many Requests` with a `Retry-After` header. The daily cap is counted separately for each endpoint over a rolling 24 hours, and is deliberately low for the MVP. Change the rates in `backend/config/settings.py` (`DEFAULT_THROTTLE_RATES`).
+
 ## Technologies
  
 **Frontend**
@@ -91,7 +95,18 @@ cd backend
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-python manage.py migrate
+python manage.py migrate   # also creates the cache table used by the rate limits
 python manage.py runserver
 ```
+
+To reset the rate limit counters (run from `backend/`):
+
+```bash
+python manage.py shell -c "from django.core.cache import cache; cache.clear()"
+```
+
+## Deployment notes
+
+- Run `python manage.py migrate` on every deploy. Without the cache table, `/api/queries/` and `/api/messages/` return 500.
+- The per-IP limit takes the last entry of `X-Forwarded-For` as the client IP (`NUM_PROXIES = 1`). Confirm on the deployed service that this is the real client address; if it is a proxy's, unrelated users share a limit.
  
