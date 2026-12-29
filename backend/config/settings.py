@@ -102,9 +102,9 @@ DATABASES = {
 
 # Cache
 # https://docs.djangoproject.com/en/6.1/topics/cache/#database-caching
-# Holds the throttle counters. In Postgres rather than in memory so the daily
-# cap survives restarts and is shared by every gunicorn worker. The table is
-# created by core/migrations/0002_create_cache_table.py.
+# Holds the throttle counters and the follow-up slots. In Postgres rather than
+# in memory so both limits survive restarts and are shared by every gunicorn
+# worker. The table is created by core/migrations/0002_create_cache_table.py.
 
 CACHES = {
     "default": {
