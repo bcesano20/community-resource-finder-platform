@@ -29,6 +29,16 @@ class InvalidModelResponseError(Exception):
         super().__init__(message)
 
 
+class InvalidConversationError(Exception):
+    def __init__(self, message: str = ERROR_MESSAGES["INVALID_CONVERSATION_ERROR"]) -> None:
+        super().__init__(message)
+
+
+class FollowUpLimitReachedError(Exception):
+    def __init__(self, message: str = ERROR_MESSAGES["FOLLOW_UP_LIMIT_REACHED_ERROR"]) -> None:
+        super().__init__(message)
+
+
 # Domain exceptions raised from core/services and core/agent_utils, mapped to
 # the HTTP status that best fits them. Anything not listed here falls back to
 # a generic 500 in custom_exception_handler below.
@@ -37,6 +47,8 @@ DOMAIN_EXCEPTION_STATUS_CODES = {
     TranscriptionError: status.HTTP_502_BAD_GATEWAY,
     PlanGenerationError: status.HTTP_502_BAD_GATEWAY,
     InvalidModelResponseError: status.HTTP_502_BAD_GATEWAY,
+    InvalidConversationError: status.HTTP_409_CONFLICT,
+    FollowUpLimitReachedError: status.HTTP_403_FORBIDDEN,
 }
 
 

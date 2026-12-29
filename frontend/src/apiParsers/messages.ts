@@ -5,6 +5,7 @@ import { planParser, type PlanParser } from '@/apiParsers/plan';
 export interface MessageRequestParser {
   question: string;
   history: { role: ChatMessageRole; text: string }[];
+  conversation_token: string;
 }
 
 // Strips the frontend-only fields (id, plan) off each history entry — the
@@ -12,10 +13,12 @@ export interface MessageRequestParser {
 export const messageRequestParser = (
   question: string,
   history: ChatMessageInterface[],
+  conversationToken: string,
 ): MessageRequestParser => {
   return {
     question,
     history: history.map(({ role, text }) => ({ role, text })),
+    conversation_token: conversationToken,
   };
 };
 

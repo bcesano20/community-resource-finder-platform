@@ -12,10 +12,11 @@ import { apiRequest } from '@/api/client';
 export async function sendMessagAPICall(
   question: string,
   history: ChatMessageInterface[],
+  conversationToken: string,
 ): Promise<MessageResponse> {
   const response = await apiRequest<MessageResponseParser>(API_ROUTES.messages, {
     method: 'POST',
-    body: messageRequestParser(question, history),
+    body: messageRequestParser(question, history, conversationToken),
   });
 
   return messageResponseParser(response);

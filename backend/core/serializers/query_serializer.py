@@ -29,3 +29,4 @@ class PlanSerializer(serializers.Serializer):
 class QueryResponseSerializer(serializers.Serializer):
     transcript = serializers.CharField()
     plan = PlanSerializer()
+    conversation_token = serializers.CharField()

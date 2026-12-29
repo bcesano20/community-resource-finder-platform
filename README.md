@@ -26,7 +26,8 @@ The volunteer opens the app on their phone, records what the person describes ab
 
 ## Key design decisions
  
-- **Stateless backend for conversations.** No audio, transcript, or chat history is persisted, given that the app handles personal disclosures from a vulnerable population (mental health, addiction, violence, etc.). The history of an ongoing conversation lives in frontend state and is resent in full with each request.
+- **No conversation content on the backend.** No audio, transcript, or chat history is persisted, given that the app handles personal disclosures from a vulnerable population (mental health, addiction, violence, etc.). The history of an ongoing conversation lives in frontend state and is resent in full with each request. The only thing the backend keeps per conversation is which follow-up questions have been used: a random id and a number, valid for an hour.
+- **Follow-up limit enforced server-side.** Each plan comes with a signed `conversation_token` tied to the session, and every follow-up question must include it. The backend counts the question before calling Claude, and gives it back if the call fails. The limit doesn't depend on the history the client sends, so it can't be bypassed by leaving that history out.
 - **No vector DB for the MVP.** A zone's resource list (tens to a couple hundred entries) fits entirely in the model's context. Adding `pgvector` is a future option if volume grows.
 - **Structured model output, not free text.** The action plan is generated as JSON (resource, address, phone, hours, next step) to be rendered as cards in the chat, not as paragraphs.
 - **Access code validated server-side.** This isn't a personal-data privacy mechanism, but a cost-control one: it keeps the paid AI API calls from being left open to anyone.
@@ -39,13 +40,14 @@ The volunteer opens the app on their phone, records what the person describes ab
 React app (volunteer)
         │
         ▼
-Django + DRF backend  (stateless, orchestrates the flow)
+Django + DRF backend  (orchestrates the flow, stores no conversation content)
    │            │            │
    ▼            ▼            ▼
 STT (Whisper)  PostgreSQL   Claude (Anthropic)
                (resources      (text + context
                 by zone,          → plan)
-               rate limits)
+               rate limits,
+               follow-ups)
                ▲
                │
         Django Admin
@@ -59,10 +61,15 @@ The backend exposes three endpoints to the frontend; calls to OpenAI and Anthrop
 | Method | Route | Purpose | Per IP | Daily (all users) |
 |---|---|---|---|---|
 | `POST` | `/api/session/` | Validates the access code and returns a short-lived session token | — | — |
-| `POST` | `/api/queries/` | Receives the audio, orchestrates transcription + plan generation, returns both in a single response | 10/min | 10 |
-| `POST` | `/api/messages/` | Receives a follow-up question (text) + conversation history, returns the response | 20/min | 10 |
+| `POST` | `/api/queries/` | Receives the audio, orchestrates transcription + plan generation, returns both in a single response with a `conversation_token` | 10/min | 10 |
+| `POST` | `/api/messages/` | Receives a follow-up question (text) + conversation history + `conversation_token`, returns the response | 20/min | 10 |
 
 A request over either limit gets `429 Too Many Requests` with a `Retry-After` header. The daily cap is counted separately for each endpoint over a rolling 24 hours, and is deliberately low for the MVP. Change the rates in `backend/config/settings.py` (`DEFAULT_THROTTLE_RATES`).
+
+`/api/messages/` also returns:
+
+- `403 Forbidden` when the conversation has used its 2 follow-up questions.
+- `409 Conflict` when the `conversation_token` is invalid, expired, or belongs to another session. The volunteer has to record a new message.
 
 ## Technologies
  
@@ -95,11 +102,11 @@ cd backend
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-python manage.py migrate   # also creates the cache table used by the rate limits
+python manage.py migrate   # also creates the cache table used by the rate and follow-up limits
 python manage.py runserver
 ```
 
-To reset the rate limit counters (run from `backend/`):
+To reset the rate limit counters (run from `backend/`; this also resets the follow-up limit of ongoing conversations):
 
 ```bash
 python manage.py shell -c "from django.core.cache import cache; cache.clear()"

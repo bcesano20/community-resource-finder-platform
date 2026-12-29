@@ -24,3 +24,6 @@ TRANSCRIPTION_LANGUAGE = "en"
 PLAN_MODEL = "claude-sonnet-5"
 PLAN_MAX_TOKENS = 2048
 PLAN_EFFORT = "high"
+
+CONVERSATION_TOKEN_SALT = "core.conversation-token"
+FOLLOW_UP_CACHE_PREFIX = "followups"

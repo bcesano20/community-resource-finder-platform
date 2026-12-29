@@ -45,6 +45,7 @@ backend/
 │   ├── services/
 │   │   ├── __init__.py
 │   │   ├── session_service.py    # validates the access code, issues the token
+│   │   ├── conversation_service.py   # signs conversation tokens, enforces the follow-up limit
 │   │   ├── transcription_service.py  # call to OpenAI (Whisper)
 │   │   ├── plan_service.py       # builds the context from Postgres, calls Claude
 │   │   └── tests/
@@ -83,7 +84,8 @@ Views must stay **thin**: they receive the request, validate it with a serialize
 
 Every function in `core/services/` is pure business logic, with no knowledge of HTTP — it receives and returns plain data (dicts, dataclasses), not DRF `Request`/`Response` objects. That makes them testable without spinning up the full framework, and it's what lets you mock the OpenAI and Anthropic calls in `services/tests/` instead of hitting the real network.
 
-- `session_service.py`: validates the code against `settings.ACCESS_CODE`, issues a signed token.
+- `session_service.py`: validates the code against `settings.ACCESS_CODE`, issues a signed token containing a random session id.
+- `conversation_service.py`: issues the signed conversation token, and reserves or releases follow-up slots (see "Follow-up limit").
 - `transcription_service.py`: sends the audio to the OpenAI API, returns the text.
 - `plan_service.py`: queries the zone's `Resource` entries in Postgres, hands the context to `agent_utils`, calls the Anthropic API, returns the already-parsed plan.
 
@@ -116,6 +118,16 @@ Since we already ruled out JWT and user registration, there's no need to add a J
 - Counters live in Django's `DatabaseCache` (Postgres), so they survive restarts and are shared by all gunicorn workers. Updates aren't atomic: treat the limits as approximate, not as a hard spending cap.
 - Requests with a valid token count even if they then fail validation or the external API errors.
 
+## Follow-up limit
+
+`conversation_service.py` enforces `MAX_FOLLOW_UP_QUESTIONS` per conversation. The history the client sends is only context for Claude and never affects the limit.
+
+- `/api/queries/` returns a `conversation_token` once the plan is generated. It signs the session id plus a random conversation id, with its own salt, and expires after `SESSION_TOKEN_MAX_AGE_SECONDS`.
+- `MessageView` calls `reserve_follow_up` before calling Claude, and `release_follow_up` if generating the answer raises.
+- Each follow-up is its own cache key (`followups:<conversation id>:<number>`), taken with `cache.add`. Don't replace this with `cache.incr`: on `DatabaseCache` it isn't atomic, and it resets the key's timeout to the 300-second default.
+- The cache only holds the slot number, never conversation content.
+- Limit reached returns 403; an invalid, expired or foreign token returns 409. The frontend tells the cases apart by status, so 400 stays reserved for body validation errors.
+
 ## Helpers
 
 - **`constants.py`**: no loose strings or numbers in the code. The follow-up question limit, the session-token header name, the throttle scope names, and similar values are declared here once. Throttle rates are the exception: they stay in `settings.py`.
@@ -135,7 +147,7 @@ Since we already ruled out JWT and user registration, there's no need to add a J
 - **A single `settings.py`**, not split by environment. The differences between dev and prod here are simple values (`DEBUG`, `ALLOWED_HOSTS`, the database URL), not structural ones (`INSTALLED_APPS`, middleware) — so they're read from environment variables instead of maintained across separate files.
 - **Railway** injects `DATABASE_URL` automatically once a Postgres service is attached to the project. Use `dj-database-url` to parse it straight into Django's `DATABASES` setting, so local and production stay on the same code path.
 - Sensitive variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `ACCESS_CODE`, `SECRET_KEY`, `DATABASE_URL`) always from environment variables, never hardcoded or committed. Keep `.env.example` up to date without real values.
-- The cache is `DatabaseCache`, used by the throttles. `python manage.py migrate` creates its table, so deploys must run it.
+- The cache is `DatabaseCache`, used by the throttles and the follow-up limit. `python manage.py migrate` creates its table, so deploys must run it.
 - `django-cors-headers` is needed from day one: the frontend on Vite (dev) and later on Vercel (prod) will call this backend from a different origin.
 - `drf-spectacular` to generate the OpenAPI schema — this is what later feeds the TypeScript type generation on the frontend, as already discussed.
 - JSON renderer only in production (no DRF browsable API exposed).

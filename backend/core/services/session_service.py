@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.core.signing import TimestampSigner
 
@@ -10,4 +12,6 @@ def create_session(access_code: str) -> dict:
         raise InvalidAccessCodeError()
 
     signer = TimestampSigner(salt=SESSION_TOKEN_SALT)
-    return {"token": signer.sign("session")}
+
+    # With that /api/session/ signs an uuid and auth exposes that uuid in the request.user
+    return {"token": signer.sign(uuid.uuid4().hex)}

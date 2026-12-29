@@ -16,9 +16,13 @@ export function useConversation({ onSessionExpired }: UseConversationOptions) {
   const [messages, setMessages] = useState<ChatMessageInterface[]>([WELCOME_CHAT_MESSAGE]);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [hasPlan, setHasPlan] = useState<boolean>(false);
+  // Issued by /api/queries/ for each new recording; null until a plan exists.
+  const [conversationToken, setConversationToken] = useState<string | null>(null);
+  // Index in `messages` where the current conversation starts, so follow-ups
+  // only send this conversation's history, not earlier recordings.
+  const [conversationStart, setConversationStart] = useState<number>(0);
 
-  const { hasReachedLimit, registerFollowUp } = useFollowUpLimit();
+  const { hasReachedLimit, registerFollowUp, resetFollowUps, reachLimit } = useFollowUpLimit();
 
   const handleError = useCallback(
     (err: unknown) => {
@@ -37,34 +41,46 @@ export function useConversation({ onSessionExpired }: UseConversationOptions) {
     async (audio: Blob) => {
       setIsSending(true);
       setError(null);
+      const start = messages.length;
 
       try {
-        const { transcript, plan } = await submitQueryAPICall(audio);
+        const { transcript, plan, conversationToken: token } = await submitQueryAPICall(audio);
 
         setMessages((current) => [
           ...current,
           { id: crypto.randomUUID(), role: 'volunteer', text: transcript },
           { id: crypto.randomUUID(), role: 'assistant', text: PLAN_READY_MESSAGE, plan },
         ]);
-        setHasPlan(true);
+        setConversationToken(token);
+        setConversationStart(start);
+        resetFollowUps();
       } catch (err) {
         handleError(err);
       } finally {
         setIsSending(false);
       }
     },
-    [handleError],
+    [messages.length, handleError, resetFollowUps],
   );
 
-  // Later turns: typed follow-up questions sent to /api/messages/, along with
-  // the conversation so far (excluding the static welcome bubble, which is a
-  // frontend-only affordance and was never part of the real exchange).
+  // Later turns: typed follow-up questions sent to /api/messages/, with the
+  // current conversation's history and its token. The backend enforces the
+  // follow-up limit; useFollowUpLimit only mirrors it in the UI.
+  // Resolves to true when the question failed but can be sent again.
   const submitFollowUp = useCallback(
-    async (question: string) => {
+    async (question: string): Promise<boolean> => {
+      if (!conversationToken) {
+        setError(ERROR_MESSAGES.INVALID_CONVERSATION);
+        return false;
+      }
+
       setIsSending(true);
       setError(null);
 
-      const history = messages.filter((message) => message.id !== WELCOME_CHAT_MESSAGE.id);
+      // The welcome bubble is frontend-only and was never part of the real exchange.
+      const history = messages
+        .slice(conversationStart)
+        .filter((message) => message.id !== WELCOME_CHAT_MESSAGE.id);
       const volunteerMessage: ChatMessageInterface = {
         id: crypto.randomUUID(),
         role: 'volunteer',
@@ -73,26 +89,46 @@ export function useConversation({ onSessionExpired }: UseConversationOptions) {
       setMessages((current) => [...current, volunteerMessage]);
 
       try {
-        const { reply, plan } = await sendMessagAPICall(question, history);
+        const { reply, plan } = await sendMessagAPICall(question, history, conversationToken);
         registerFollowUp();
         setMessages((current) => [
           ...current,
           { id: crypto.randomUUID(), role: 'assistant', text: reply, plan },
         ]);
+        return false;
       } catch (err) {
+        // The question was never answered, so it can't stay in the history: a
+        // retry would send it twice.
+        setMessages((current) => current.filter((message) => message.id !== volunteerMessage.id));
+
+        const status = (err as Partial<ApiErrorInterface>)?.status;
+
+        if (status === 403) {
+          // Follow-up limit reached on the server for this conversation.
+          reachLimit();
+          setError(ERROR_MESSAGES.FOLLOW_UP_LIMIT_REACHED);
+          return false;
+        }
+        if (status === 409) {
+          // Token tampered with, expired or from another session.
+          setConversationToken(null);
+          setError(ERROR_MESSAGES.INVALID_CONVERSATION);
+          return false;
+        }
         handleError(err);
+        return true;
       } finally {
         setIsSending(false);
       }
     },
-    [messages, handleError, registerFollowUp],
+    [messages, conversationStart, conversationToken, handleError, registerFollowUp, reachLimit],
   );
 
   return {
     messages,
     isSending,
     error,
-    canAskFollowUp: hasPlan && !hasReachedLimit,
+    canAskFollowUp: conversationToken !== null && !hasReachedLimit,
     submitRecording,
     submitFollowUp,
   };

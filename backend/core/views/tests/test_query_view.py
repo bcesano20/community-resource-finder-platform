@@ -12,6 +12,9 @@ from core.helpers.exceptions import (
     PlanGenerationError,
     TranscriptionError,
 )
+from core.services.conversation_service import reserve_follow_up
+
+SESSION_ID = "session"
 
 PLAN = {
     "steps": [
@@ -38,7 +41,7 @@ def _queries_url() -> str:
 
 
 def _valid_token() -> str:
-    return TimestampSigner(salt=SESSION_TOKEN_SALT).sign("session")
+    return TimestampSigner(salt=SESSION_TOKEN_SALT).sign(SESSION_ID)
 
 
 def _audio_file() -> SimpleUploadedFile:
@@ -53,7 +56,7 @@ def _authenticated_client() -> APIClient:
 
 @patch("core.views.query_view.generate_plan")
 @patch("core.views.query_view.transcribe_audio")
-def test_post_with_valid_audio_returns_transcript_and_plan(
+def test_post_with_valid_audio_returns_transcript_plan_and_conversation_token(
     mock_transcribe_audio, mock_generate_plan, settings
 ):
     settings.SECURE_SSL_REDIRECT = False
@@ -64,7 +67,11 @@ def test_post_with_valid_audio_returns_transcript_and_plan(
     response = client.post(_queries_url(), {"audio": _audio_file()}, format="multipart")
 
     assert response.status_code == status.HTTP_200_OK
-    assert response.data == {"transcript": "I need shelter for tonight", "plan": PLAN}
+    assert set(response.data) == {"transcript", "plan", "conversation_token"}
+    assert response.data["transcript"] == "I need shelter for tonight"
+    assert response.data["plan"] == PLAN
+    # The token opens a new conversation for the session that sent the audio
+    assert reserve_follow_up(response.data["conversation_token"], SESSION_ID).number == 1
     mock_transcribe_audio.assert_called_once()
     mock_generate_plan.assert_called_once_with("I need shelter for tonight")
 
@@ -117,8 +124,11 @@ def test_post_without_audio_returns_400_and_does_not_call_services(
     mock_generate_plan.assert_not_called()
 
 
+@patch("core.views.query_view.generate_plan")
 @patch("core.views.query_view.transcribe_audio")
-def test_post_when_transcription_fails_returns_502(mock_transcribe_audio, settings):
+def test_post_when_transcription_fails_returns_502_and_does_not_generate_a_plan(
+    mock_transcribe_audio, mock_generate_plan, settings
+):
     settings.SECURE_SSL_REDIRECT = False
     mock_transcribe_audio.side_effect = TranscriptionError()
     client = _authenticated_client()
@@ -127,6 +137,7 @@ def test_post_when_transcription_fails_returns_502(mock_transcribe_audio, settin
 
     assert response.status_code == status.HTTP_502_BAD_GATEWAY
     assert "detail" in response.data
+    mock_generate_plan.assert_not_called()
 
 
 @patch("core.views.query_view.generate_plan")

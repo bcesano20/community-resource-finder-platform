@@ -37,4 +37,10 @@ def transcribe_audio(audio_file: UploadedFile) -> str:
         logger.exception("OpenAI transcription call failed")
         raise TranscriptionError() from exc
 
+    # A silent recording can come back as blank text. Stop here, before paying
+    # for a plan with nothing to base it on.
+    if not response.text.strip():
+        logger.warning("OpenAI returned an empty transcript")
+        raise TranscriptionError()
+
     return response.text
