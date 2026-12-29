@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import openai
+import pytest
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -48,3 +49,15 @@ def test_transcribe_audio_returns_transcript_text_on_success():
     # filename is forced rather than trusting the browser's Blob upload.
     assert call_kwargs["file"] == (TRANSCRIPTION_FILENAME, b"fake-audio-bytes", "audio/webm")
     assert call_kwargs["language"] == TRANSCRIPTION_LANGUAGE
+
+
+# Test that a recording without speech is rejected, instead of generating a plan from nothing
+@pytest.mark.parametrize("text", ["", "  \n"])
+def test_transcribe_audio_raises_when_the_transcript_is_empty(text):
+    audio_file = SimpleUploadedFile("blob", b"silence", content_type="audio/webm")
+
+    with patch("openai.OpenAI") as mock_openai:
+        mock_openai.return_value.audio.transcriptions.create.return_value.text = text
+
+        with pytest.raises(TranscriptionError):
+            transcribe_audio(audio_file)
