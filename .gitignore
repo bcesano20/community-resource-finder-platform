@@ -39,5 +39,5 @@ Thumbs.db
 # --- Logs ---
 *.log
 
-.claude/skills
+.claude/
 CLAUDE.local.md
