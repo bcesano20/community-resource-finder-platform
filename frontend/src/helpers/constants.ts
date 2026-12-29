@@ -22,6 +22,9 @@ export const ERROR_MESSAGES = {
   GENERIC_ERROR: 'Something went wrong. Please try again.',
   SESSION_EXPIRED: 'Your session expired. Please enter the access code again.',
   EMPTY_FOLLOW_UP: 'Please, type a question before sending.',
+  FOLLOW_UP_LIMIT_REACHED:
+    "You've reached the follow-up limit for this conversation. Record a new message to start another one.",
+  INVALID_CONVERSATION: "This conversation can't be continued. Please record a new message.",
 } as const;
 
 export const WELCOME_CHAT_MESSAGE: ChatMessageInterface = {
