@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 from core.authentication import SessionTokenAuthentication
 from core.helpers.constants import THROTTLE_SCOPE_MESSAGES
 from core.serializers import MessageRequestSerializer, MessageResponseSerializer
+from core.services.conversation_service import release_follow_up, reserve_follow_up
 from core.services.plan_service import generate_followup_response
 from core.throttling import GlobalDailyThrottle, IPScopedRateThrottle
 
@@ -22,11 +23,20 @@ class MessageView(APIView):
         request_serializer.is_valid(raise_exception=True)
         validated_data = request_serializer.validated_data
 
-        result = generate_followup_response(
-            message=validated_data["question"],
-            history=validated_data["history"],
-            follow_up_count=validated_data["follow_up_count"],
-        )
+        # Take a slot for a follow up questions counter in the current conversation
+        slot = reserve_follow_up(validated_data["conversation_token"], request.user.session_id)
+
+        try:
+            # The slot is taken, so generate the follow-up response
+            result = generate_followup_response(
+                message=validated_data["question"],
+                history=validated_data["history"],
+                follow_up_count=slot.number,
+            )
+        except Exception:
+            # In the Exception release the current slot of follow ups questions
+            release_follow_up(slot)
+            raise
 
         response_serializer = MessageResponseSerializer(result)
         return Response(response_serializer.data, status=status.HTTP_200_OK)

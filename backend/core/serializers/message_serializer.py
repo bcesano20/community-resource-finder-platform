@@ -11,15 +11,15 @@ class ChatHistoryEntrySerializer(serializers.Serializer):
 class MessageRequestSerializer(serializers.Serializer):
     question = serializers.CharField()
     history = ChatHistoryEntrySerializer(many=True, required=False, default=list)
+    conversation_token = serializers.CharField()
 
     def to_internal_value(self, data: dict) -> dict:
         validated = super().to_internal_value(data)
 
         # plan_service.generate_followup_response expects history already in
-        # Anthropic's {role: "user" | "assistant", content} shape, and a
-        # follow_up_count — derived here since the backend is stateless
-        # (README) and only ever sees the history the frontend resends.
-        follow_up_count = sum(1 for entry in validated["history"] if entry["role"] == "assistant")
+        # Anthropic's {role: "user" | "assistant", content} shape. The history
+        # is only context for Claude: the follow-up limit is enforced by
+        # conversation_service, never derived from what the client sends.
         anthropic_history = [
             {
                 "role": "user" if entry["role"] == "volunteer" else "assistant",
@@ -31,7 +31,7 @@ class MessageRequestSerializer(serializers.Serializer):
         return {
             "question": validated["question"],
             "history": anthropic_history,
-            "follow_up_count": follow_up_count,
+            "conversation_token": validated["conversation_token"],
         }
 
 
