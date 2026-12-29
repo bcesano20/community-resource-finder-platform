@@ -51,4 +51,27 @@ describe('useFollowUpLimit', () => {
     expect(result.current.count).toBe(MAX_FOLLOW_UP_QUESTIONS);
     expect(result.current.hasReachedLimit).toBe(true);
   });
+
+  it('goes straight to the limit when the backend says it is reached', () => {
+    const { result } = renderHook(() => useFollowUpLimit());
+
+    act(() => {
+      result.current.reachLimit();
+    });
+
+    expect(result.current.remaining).toBe(0);
+    expect(result.current.hasReachedLimit).toBe(true);
+  });
+
+  it('starts over when the follow-ups are reset', () => {
+    const { result } = renderHook(() => useFollowUpLimit());
+
+    act(() => {
+      result.current.reachLimit();
+      result.current.resetFollowUps();
+    });
+
+    expect(result.current.count).toBe(0);
+    expect(result.current.hasReachedLimit).toBe(false);
+  });
 });
