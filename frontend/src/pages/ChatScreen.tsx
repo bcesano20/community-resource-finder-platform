@@ -29,17 +29,20 @@ export function ChatScreen({ onSessionExpired }: ChatScreenProps) {
     await startRecording();
   };
 
-  const handleFollowUpSubmit = (event: React.FormEvent) => {
+  const handleFollowUpSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
-    if (!followUpText.trim()) {
+    const question = followUpText.trim();
+    if (!question) {
       setFollowUpError(ERROR_MESSAGES.EMPTY_FOLLOW_UP);
       return;
     }
 
     setFollowUpError(null);
-    void submitFollowUp(followUpText.trim());
     setFollowUpText('');
+    const canRetry = await submitFollowUp(question);
+    // Give the question back, so the volunteer doesn't have to type it again.
+    if (canRetry) setFollowUpText(question);
   };
 
   return (
@@ -69,7 +72,10 @@ export function ChatScreen({ onSessionExpired }: ChatScreenProps) {
         {error ? <p className="px-4 text-sm font-bold text-red-700">{error}</p> : null}
 
         {canAskFollowUp ? (
-          <form onSubmit={handleFollowUpSubmit} className="flex gap-3 px-4 pb-2 pt-4">
+          <form
+            onSubmit={(event) => void handleFollowUpSubmit(event)}
+            className="flex gap-3 px-4 pb-2 pt-4"
+          >
             <input
               type="text"
               aria-label="Follow-up question"
