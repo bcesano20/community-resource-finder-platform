@@ -17,6 +17,9 @@ class SessionUser:
 
     is_authenticated = True
 
+    def __init__(self, session_id: str) -> None:
+        self.session_id = session_id
+
 
 class SessionTokenAuthentication(BaseAuthentication):
     """Validates the signed session token issued by `POST /api/session/`.
@@ -39,11 +42,11 @@ class SessionTokenAuthentication(BaseAuthentication):
         token = auth[1].decode()
         signer = TimestampSigner(salt=SESSION_TOKEN_SALT)
         try:
-            signer.unsign(token, max_age=SESSION_TOKEN_MAX_AGE_SECONDS)
+            session_id = signer.unsign(token, max_age=SESSION_TOKEN_MAX_AGE_SECONDS)
         except (BadSignature, SignatureExpired) as exc:
             raise AuthenticationFailed(ERROR_MESSAGES["INVALID_SESSION_TOKEN"]) from exc
 
-        return (SessionUser(), token)
+        return (SessionUser(session_id), token)
 
     def authenticate_header(self, request: Request) -> str:
         return "Bearer"
