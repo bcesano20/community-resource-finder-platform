@@ -13,11 +13,15 @@ interface ChatScreenProps {
 }
 
 export function ChatScreen({ onSessionExpired }: ChatScreenProps) {
-  const { isRecording, startRecording, stopRecording } = useAudioRecorder();
   const { messages, isSending, error, canAskFollowUp, submitRecording, submitFollowUp } =
     useConversation({ onSessionExpired });
+  const { isRecording, startRecording, stopRecording } = useAudioRecorder({
+    onMaxDurationReached: (audio) => void submitRecording(audio),
+  });
   const [followUpText, setFollowUpText] = useState<string>('');
   const [followUpError, setFollowUpError] = useState<string | null>(null);
+  // Also blocked while recording: the recording can send itself at the time limit, and that must not overlap with a follow-up still in progress.
+  const isFollowUpDisabled = isSending || isRecording;
 
   const handleMicClick = async () => {
     if (isRecording) {
@@ -82,13 +86,13 @@ export function ChatScreen({ onSessionExpired }: ChatScreenProps) {
               placeholder={FOLLOW_UP_INPUT_PLACEHOLDER}
               value={followUpText}
               onChange={(event) => setFollowUpText(event.target.value)}
-              disabled={isSending}
+              disabled={isFollowUpDisabled}
               className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-base disabled:opacity-50"
             />
             <button
               type="submit"
               aria-label="Send"
-              disabled={isSending}
+              disabled={isFollowUpDisabled}
               className="rounded-lg bg-blue-800 px-4 py-2 font-medium text-white disabled:opacity-50"
             >
               <span aria-hidden="true">⌯⌲</span>
