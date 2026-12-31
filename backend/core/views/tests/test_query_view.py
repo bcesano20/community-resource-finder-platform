@@ -1,12 +1,15 @@
 from unittest.mock import patch
 
+import pytest
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.signing import TimestampSigner
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from core.helpers.constants import SESSION_TOKEN_SALT
+from core.helpers.constants import MAX_AUDIO_SIZE_BYTES, SESSION_TOKEN_SALT
+from core.helpers.error_messages import ERROR_MESSAGES
 from core.helpers.exceptions import (
     InvalidModelResponseError,
     PlanGenerationError,
@@ -44,8 +47,10 @@ def _valid_token() -> str:
     return TimestampSigner(salt=SESSION_TOKEN_SALT).sign(SESSION_ID)
 
 
-def _audio_file() -> SimpleUploadedFile:
-    return SimpleUploadedFile("audio.wav", b"fake-audio-bytes", content_type="audio/wav")
+def _audio_file(
+    content: bytes = b"fake-audio-bytes", content_type: str = "audio/webm"
+) -> SimpleUploadedFile:
+    return SimpleUploadedFile("audio.webm", content, content_type=content_type)
 
 
 def _authenticated_client() -> APIClient:
@@ -122,6 +127,71 @@ def test_post_without_audio_returns_400_and_does_not_call_services(
     assert "audio" in response.data
     mock_transcribe_audio.assert_not_called()
     mock_generate_plan.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("content", "content_type", "error"),
+    [
+        pytest.param(b"", "audio/webm", ERROR_MESSAGES["EMPTY_AUDIO"], id="empty"),
+        pytest.param(b"text", "text/plain", ERROR_MESSAGES["INVALID_AUDIO_TYPE"], id="not-audio"),
+    ],
+)
+@patch("core.views.query_view.generate_plan")
+@patch("core.views.query_view.transcribe_audio")
+def test_post_with_invalid_audio_returns_400_and_does_not_call_services(
+    mock_transcribe_audio, mock_generate_plan, settings, content, content_type, error
+):
+    settings.SECURE_SSL_REDIRECT = False
+    client = _authenticated_client()
+
+    response = client.post(
+        _queries_url(), {"audio": _audio_file(content, content_type)}, format="multipart"
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.data == {"audio": [error]}
+    mock_transcribe_audio.assert_not_called()
+    mock_generate_plan.assert_not_called()
+
+
+@patch("core.views.query_view.generate_plan")
+@patch("core.views.query_view.transcribe_audio")
+def test_post_with_audio_over_the_size_limit_returns_413_and_does_not_call_services(
+    mock_transcribe_audio, mock_generate_plan, settings
+):
+    settings.SECURE_SSL_REDIRECT = False
+    client = _authenticated_client()
+    audio = _audio_file(b"x" * (MAX_AUDIO_SIZE_BYTES + 1))
+
+    response = client.post(_queries_url(), {"audio": audio}, format="multipart")
+
+    assert response.status_code == status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+    assert response.data == {"detail": ERROR_MESSAGES["AUDIO_TOO_LARGE"]}
+    mock_transcribe_audio.assert_not_called()
+    mock_generate_plan.assert_not_called()
+
+
+@patch("core.views.query_view.generate_plan")
+@patch("core.views.query_view.transcribe_audio")
+def test_post_with_audio_at_the_size_limit_is_accepted(
+    mock_transcribe_audio, mock_generate_plan, settings
+):
+    settings.SECURE_SSL_REDIRECT = False
+    mock_transcribe_audio.return_value = "I need shelter for tonight"
+    mock_generate_plan.return_value = PLAN
+    client = _authenticated_client()
+    audio = _audio_file(b"x" * MAX_AUDIO_SIZE_BYTES)
+
+    response = client.post(_queries_url(), {"audio": audio}, format="multipart")
+
+    assert response.status_code == status.HTTP_200_OK
+    mock_transcribe_audio.assert_called_once()
+
+
+def test_audio_size_limit_matches_the_frontend():
+    # Same value as MAX_AUDIO_SIZE_BYTES in the frontend's helpers/constants.ts.
+    # If this changes, change it there too.
+    assert MAX_AUDIO_SIZE_BYTES == 450_000
 
 
 @patch("core.views.query_view.generate_plan")

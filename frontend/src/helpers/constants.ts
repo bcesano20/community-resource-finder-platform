@@ -13,6 +13,18 @@ export const APP_VERSION = __APP_VERSION__;
 
 export const MAX_FOLLOW_UP_QUESTIONS = 2;
 
+// Whisper charges per minute of audio, so recordings are capped. The fixed
+// bitrate (enough for voice) makes the file size follow the duration, which lets
+// the backend limit the duration by checking only the size.
+export const MAX_RECORDING_SECONDS = 90;
+export const AUDIO_BITS_PER_SECOND = 32_000;
+// The bitrate is a target, not exact, and the file format adds some bytes. Without
+// this margin, a normal full-length recording could be rejected.
+const AUDIO_SIZE_MARGIN = 1.25;
+// 450,000 bytes. The backend limit must match this value.
+export const MAX_AUDIO_SIZE_BYTES =
+  ((AUDIO_BITS_PER_SECOND * MAX_RECORDING_SECONDS) / 8) * AUDIO_SIZE_MARGIN;
+
 export const SESSION_TOKEN_STORAGE_KEY = 'communityResourceFinder.sessionToken';
 
 export const ERROR_MESSAGES = {
@@ -21,6 +33,7 @@ export const ERROR_MESSAGES = {
   NETWORK_ERROR: 'Something went wrong. Please check your connection and try again.',
   GENERIC_ERROR: 'Something went wrong. Please try again.',
   SESSION_EXPIRED: 'Your session expired. Please enter the access code again.',
+  AUDIO_TOO_LARGE: `That recording is too long. Please record a message of up to ${MAX_RECORDING_SECONDS} seconds.`,
   EMPTY_FOLLOW_UP: 'Please, type a question before sending.',
   FOLLOW_UP_LIMIT_REACHED:
     "You've reached the follow-up limit for this conversation. Record a new message to start another one.",

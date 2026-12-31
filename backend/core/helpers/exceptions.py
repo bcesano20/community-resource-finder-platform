@@ -14,6 +14,11 @@ class InvalidAccessCodeError(Exception):
         super().__init__(message)
 
 
+class AudioTooLargeError(Exception):
+    def __init__(self, message: str = ERROR_MESSAGES["AUDIO_TOO_LARGE"]) -> None:
+        super().__init__(message)
+
+
 class TranscriptionError(Exception):
     def __init__(self, message: str = ERROR_MESSAGES["TRANSCRIPTION_FAILED"]) -> None:
         super().__init__(message)
@@ -39,11 +44,12 @@ class FollowUpLimitReachedError(Exception):
         super().__init__(message)
 
 
-# Domain exceptions raised from core/services and core/agent_utils, mapped to
-# the HTTP status that best fits them. Anything not listed here falls back to
-# a generic 500 in custom_exception_handler below.
+# Domain exceptions raised from core/services, core/agent_utils and
+# core/serializers, mapped to the HTTP status that best fits them. Anything not
+# listed here falls back to a generic 500 in custom_exception_handler below.
 DOMAIN_EXCEPTION_STATUS_CODES = {
     InvalidAccessCodeError: status.HTTP_401_UNAUTHORIZED,
+    AudioTooLargeError: status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
     TranscriptionError: status.HTTP_502_BAD_GATEWAY,
     PlanGenerationError: status.HTTP_502_BAD_GATEWAY,
     InvalidModelResponseError: status.HTTP_502_BAD_GATEWAY,

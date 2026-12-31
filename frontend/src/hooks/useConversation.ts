@@ -3,7 +3,12 @@ import { useCallback, useState } from 'react';
 import { sendMessagAPICall } from '@/api/messages';
 import { submitQueryAPICall } from '@/api/queries';
 import { useFollowUpLimit } from '@/hooks/useFollowUpLimit';
-import { ERROR_MESSAGES, PLAN_READY_MESSAGE, WELCOME_CHAT_MESSAGE } from '@/helpers/constants';
+import {
+  ERROR_MESSAGES,
+  MAX_AUDIO_SIZE_BYTES,
+  PLAN_READY_MESSAGE,
+  WELCOME_CHAT_MESSAGE,
+} from '@/helpers/constants';
 import type { ApiErrorInterface, ChatMessageInterface } from '@/types';
 
 interface UseConversationOptions {
@@ -39,6 +44,12 @@ export function useConversation({ onSessionExpired }: UseConversationOptions) {
   // First turn: the recorded audio, transcribed and planned by /api/queries/.
   const submitRecording = useCallback(
     async (audio: Blob) => {
+      // The backend would reject it anyway, so don't spend the upload.
+      if (audio.size > MAX_AUDIO_SIZE_BYTES) {
+        setError(ERROR_MESSAGES.AUDIO_TOO_LARGE);
+        return;
+      }
+
       setIsSending(true);
       setError(null);
       const start = messages.length;
@@ -55,6 +66,11 @@ export function useConversation({ onSessionExpired }: UseConversationOptions) {
         setConversationStart(start);
         resetFollowUps();
       } catch (err) {
+        if ((err as Partial<ApiErrorInterface>)?.status === 413) {
+          // Only happens if the backend limit is lower than MAX_AUDIO_SIZE_BYTES.
+          setError(ERROR_MESSAGES.AUDIO_TOO_LARGE);
+          return;
+        }
         handleError(err);
       } finally {
         setIsSending(false);

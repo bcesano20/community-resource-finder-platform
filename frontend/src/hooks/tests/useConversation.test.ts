@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   API_ROUTES,
   ERROR_MESSAGES,
+  MAX_AUDIO_SIZE_BYTES,
   MAX_FOLLOW_UP_QUESTIONS,
   PLAN_READY_MESSAGE,
 } from '@/helpers/constants';
@@ -83,6 +84,39 @@ describe('useConversation', () => {
       conversation_token: 'token-1',
     });
     expect(result.current.messages.at(-1)?.text).toBe('Yes, there is one.');
+  });
+
+  it('rejects an audio over the size limit without a request', async () => {
+    const { result } = setup();
+    const tooLarge = new Blob([new Uint8Array(MAX_AUDIO_SIZE_BYTES + 1)]);
+
+    await act(() => result.current.submitRecording(tooLarge));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.current.error).toBe(ERROR_MESSAGES.AUDIO_TOO_LARGE);
+    expect(result.current.isSending).toBe(false);
+  });
+
+  it('shows the same error when the backend rejects the audio size', async () => {
+    const { result, record } = setup();
+
+    mockError(413);
+    await record();
+
+    expect(result.current.error).toBe(ERROR_MESSAGES.AUDIO_TOO_LARGE);
+    expect(result.current.isSending).toBe(false);
+  });
+
+  it('sends an audio of exactly the size limit', async () => {
+    const { result } = setup();
+    mockPlan('Needs food', 'token-1');
+
+    await act(() =>
+      result.current.submitRecording(new Blob([new Uint8Array(MAX_AUDIO_SIZE_BYTES)])),
+    );
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(result.current.error).toBeNull();
   });
 
   it('starts a new conversation with each recording', async () => {
